@@ -1,5 +1,7 @@
 backtrack.py
 investing_functions.py
+first.py
+plotting.py
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
