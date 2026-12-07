@@ -2,7 +2,8 @@ backtrack.py
 investing_functions.py
 first.py
 plotting.py
-optimize.py
+optimize_model.py
+data/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
