@@ -1,0 +1,186 @@
+---
+title: Making Five Minutes Count
+jupyter: python3
+---
+
+
+### The Idea
+
+Ten years ago, when I was first learning about the stock market, I had a simple idea: **buy stocks when they dip, and sell once they recover.**
+
+I tried it by hand. For six months I checked the iPhone Stocks app every spare minute, hunting for dips. It didn't last. Finding good opportunities takes time, attention, and constant monitoring, none of which a full-time job leaves much of. I went back to buy-and-hold.
+
+Years later, with some Python under my belt, I came back to the idea with a better question: **what if I didn't have to watch the market at all? What if the five minutes I already spend on Fidelity each day could do the work?**
+
+The plan was to build a system that monitors the market, spots opportunities, and hands me a decision.
+
+### The Requirements
+
+The constraint was simple: five minutes a day. Those minutes had to be enough, so the system needed to tell me which stocks on my watchlist to trade and exactly how many shares to buy or sell.
+
+Consistency mattered just as much. I chose a fixed window of **3:30-4:00 PM each trading day**, close enough to the bell to use nearly complete information, and easy to fit into a routine.
+
+As for inputs, technical analysis offers plenty: moving averages, volume, and many more. I deliberately started with just one, **the daily closing price**.
+
+### Understanding the Data
+
+Here is Apple (AAPL) with its daily percentage change, the raw material for every rule that follows.
+
+
+```{python}
+import plotting, investing_functions, optimize_model, backtrack, importlib
+import plotly.io as pio
+from functools import partial
+import pandas as pd
+plotting.plot_closing_prices("AAPL", 5)
+```
+
+At first glance, daily changes look roughly normal. Across four different historical windows, the histograms keep the same bell shape.
+
+```{python}
+plotting.plot_subplots([partial(plotting.plot_histogram, "AAPL", 5), partial(plotting.plot_histogram, "AAPL", 10),
+    partial(plotting.plot_histogram, "AAPL", 15), partial(plotting.plot_histogram, "AAPL", 20),])
+```
+
+But a normal curve is a poor fit. A Student's t-distribution does noticeably better. That makes sense: financial returns have *fat tails*, meaning extreme moves happen more often than a normal distribution predicts.
+
+```{python}
+plotting.plot_subplots([partial(plotting.plot_hist_npdf, "AAPL", 10), partial(plotting.plot_hist_tpdf, "AAPL", 10),])
+```
+
+### Turning the Idea into an Optimization Problem
+
+The strategy rests on four parameters:
+
+- **Buy Signal:** the daily percentage change at or below which I buy.
+- **Max Reinvest at Buy:** the maximum fraction of available cash to spend on a buy.
+- **Sell Signal:** the daily percentage change at or above which I sell.
+- **% Sold at Sell:** the fraction of current holdings to sell.
+
+The goal is to find the combination that maximizes **excess return over Buy-and-Hold**. The four parameters are the decision variables, and relative return is the objective.
+
+The plot below shows the result. Starting with $50,000, buying whenever the daily change fell in the red zone and selling whenever it reached the green zone would have beaten buy-and-hold.
+
+```{python}
+output = optimize_model.optimize("AAPL", 2, "2026-6-4")
+plotting.plot_hist_signals(output).show()
+```
+
+There is a catch, though: this used the entire history to pick the parameters. That is hindsight.
+
+### Backtesting: Because Real Life Sucks
+
+In real life, I can't trade on tomorrow's known price change. The real question is: **can parameters optimized on past data make profitable decisions in the future?**
+
+Backtesting answers it. Imagine I started using the strategy two years ago. Each day, I rerun the optimization using only the data available *at that point*, take the optimal parameters, and trade on the resulting signals. Then I compare the portfolio against Buy-and-Hold.
+
+```{python}
+backtrack_data = pd.read_csv("data/output_AAPL1.csv")
+plotting.plot_yield_trace(backtrack_data)
+```
+
+### Luck or Merit?
+
+The results are encouraging, but less impressive than the hindsight plot. That gap is the point of backtesting.
+
+One stock proves little. Maybe the strategy exploits quirks of AAPL in one particular period. To test that, I ran it on stocks from unrelated industries with different business models. If it works across all of them, it likely has real merit. If it only works on AAPL, it was probably luck.
+
+| Ticker | Industry | Buy & Hold Return | New Strategy Return | Beta |
+| :---: | :---: | :---: | :---: | :---: |
+| AAPL | Technology | 1.62X | 1.70X | 1.07 |
+| CI | Healthcare | 0.87X | 1.05X | 0.28 |
+| F | Automotive | 1.44X | 1.35X | 1.88 |
+| MMM | Industrial | 1.61X | 1.41X | 1.02 |
+| LMT | Defense | 1.17X | 1.07X | 0.10 |
+
+### Verdict So Far
+
+The strategy is hit or miss. It beat Buy-and-Hold on two of five stocks (AAPL and CI) and lagged on the other three. I also included each stock's beta to see whether market sensitivity explains the pattern. With this small sample, it doesn't appear to.
+
+Five stocks can't settle the question, and outperforming across many stocks still wouldn't guarantee future results.
+
+**Next step:** test a much larger sample of stocks and check whether the strategy's edge correlates with beta or any other stock characteristic.
+
+```{python}
+import backtrack, importlib
+importlib.reload(backtrack)
+backtrack_data = backtrack.run_backtrack("AAPL", 5, 2, "2026-6-4")
+backtrack_data.to_csv("output_AAPL1.csv", index=False)
+```
+
+```{python}
+output = optimize_model.optimize("CI", 2, "2026-6-4")
+plotting.plot_hist_signals(output).show()
+```
+
+```{python}
+backtrack_data = pd.read_csv("data/output_CI.csv")
+plotting.plot_yield_trace(backtrack_data)
+```
+
+```{python}
+output = optimize_model.optimize("F", 2, "2026-6-4")
+plotting.plot_hist_signals(output).show()
+```
+
+```{python}
+backtrack_data = pd.read_csv("data/output_F.csv")
+plotting.plot_yield_trace(backtrack_data)
+```
+
+```{python}
+output = optimize_model.optimize("MMM", 2, "2026-6-4")
+plotting.plot_hist_signals(output).show()
+```
+
+```{python}
+backtrack_data = pd.read_csv("data/output_MMM.csv")
+plotting.plot_yield_trace(backtrack_data)
+```
+
+```{python}
+output = optimize_model.optimize("LMT", 2, "2026-6-4")
+output[1].to_csv("output_LMT_simple.csv", index=True)
+plotting.plot_hist_signals(output).show()
+```
+
+```{python}
+backtrack_data = pd.read_csv("data/output_LMT.csv")
+plotting.plot_yield_trace(backtrack_data)
+```
+
+```{python}
+sell_price = backtrack_df.loc[0, 'Close_price']
+for i in range(1, len(backtrack_df)):
+  backtrack_df.loc[i, 'Reinvest_amt'] = max(backtrack_df.loc[i, 'Reinvest_Frac'] * (backtrack_df.loc[i-1, 'Balance'] + backtrack_df.loc[i-1, 'Sold']),
+                                                min(3000, (backtrack_df.loc[i-1, 'Balance'] + backtrack_df.loc[i-1, 'Sold']))) if backtrack_df.loc[i, 'Signal'] == "Buy" and sell_price > backtrack_df.loc[i,'Close_price'] else 0
+  backtrack_df.loc[i, 'Balance'] = (backtrack_df.loc[i-1, 'Balance']
+                                     - backtrack_df.loc[i, 'Reinvest_amt']
+                                     + backtrack_df.loc[i-1, 'Sold'])
+  backtrack_df.loc[i, 'Shares'] = (backtrack_df.loc[i-1, 'Shares']
+                                    + backtrack_df.loc[i, 'Reinvest_amt'] / backtrack_df.loc[i, 'Close_price']
+                                    - backtrack_df.loc[i-1, 'Sold'] / backtrack_df.loc[i-1, 'Close_price'])
+  backtrack_df.loc[i, 'Sold'] = backtrack_df.loc[i, 'Shares'] * backtrack_df.loc[i, 'Close_price'] if backtrack_df.loc[i, "Signal"] == "Sell" else 0
+  if backtrack_df.loc[i, "Signal"] == "Sell" and backtrack_df.loc[i,'Sold'] > 0:
+    sell_price = backtrack_df.loc[i, 'Close_price']
+
+backtrack_df['Invst_val'] = backtrack_df['Balance'] + backtrack_df['Close_price'] * backtrack_df['Shares']
+backtrack_df['BH Invst Val'] = backtrack_df.loc[0, 'Balance'] * backtrack_df['Close_price'] / backtrack_df.loc[0, 'Close_price']
+
+display(backtrack_df)
+```
+
+```{python}
+png_renderer = pio.renderers["png"]
+# png_renderer.scale = 2      # Doubles pixel density (2400x1500) for crisp text on GitHub
+pio.renderers.default = "vscode+png"
+
+for mod in (plotting, investing_functions, optimize_model, backtrack):
+  importlib.reload(mod)
+
+
+
+import importlib
+importlib.reload(plotting)
+```
+
