@@ -4,6 +4,11 @@ first.py
 plotting.py
 optimize_model.py
 data/
+backtrack_2.py
+main.html
+optimize.py
+run.py
+test.ipynb
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
