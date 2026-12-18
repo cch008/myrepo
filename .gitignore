@@ -9,6 +9,7 @@ main.html
 optimize.py
 run.py
 test.ipynb
+.posit/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
